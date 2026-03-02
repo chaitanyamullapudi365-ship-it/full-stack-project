@@ -1,0 +1,169 @@
+import React, { useState, useEffect } from "react";
+import axios from "axios";
+import "bootstrap/dist/css/bootstrap.min.css";
+
+const API = axios.create({
+  baseURL: "http://localhost:8080/api",
+});
+
+function App() {
+  const [user, setUser] = useState(
+    JSON.parse(localStorage.getItem("user"))
+  );
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [issues, setIssues] = useState([]);
+
+  API.interceptors.request.use((req) => {
+    const storedUser = JSON.parse(localStorage.getItem("user"));
+    if (storedUser?.token) {
+      req.headers.Authorization = `Bearer ${storedUser.token}`;
+    }
+    return req;
+  });
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await API.post("/auth/login", { email, password });
+      localStorage.setItem("user", JSON.stringify(res.data));
+      setUser(res.data);
+    } catch {
+      alert("Invalid Credentials");
+    }
+  };
+
+  const logout = () => {
+    localStorage.removeItem("user");
+    setUser(null);
+  };
+
+  const fetchIssues = async () => {
+    try {
+      const res = await API.get("/issues");
+      setIssues(res.data);
+    } catch (err) {
+      console.log(err);
+    }
+  };
+
+  useEffect(() => {
+    if (user) fetchIssues();
+  }, [user]);
+
+  const submitIssue = async (e) => {
+    e.preventDefault();
+    await API.post("/issues", { title, description });
+    setTitle("");
+    setDescription("");
+    fetchIssues();
+  };
+
+  const updateStatus = async (id, status) => {
+    await API.put(`/issues/${id}/status`, { status });
+    fetchIssues();
+  };
+
+  if (!user) {
+    return (
+      <div className="container mt-5">
+        <h2 className="text-center">CivicConnect Login</h2>
+        <form onSubmit={handleLogin} className="col-md-4 mx-auto">
+          <input
+            className="form-control mb-2"
+            placeholder="Email"
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <input
+            className="form-control mb-2"
+            type="password"
+            placeholder="Password"
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <button className="btn btn-primary w-100">Login</button>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div className="container mt-4">
+      <div className="d-flex justify-content-between">
+        <h3>Welcome {user.role}</h3>
+        <button className="btn btn-danger" onClick={logout}>
+          Logout
+        </button>
+      </div>
+
+      {user.role === "CITIZEN" && (
+        <>
+          <h4 className="mt-4">Report Issue</h4>
+          <form onSubmit={submitIssue}>
+            <input
+              className="form-control mb-2"
+              placeholder="Title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+            <textarea
+              className="form-control mb-2"
+              placeholder="Description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+            <button className="btn btn-success">Submit</button>
+          </form>
+        </>
+      )}
+
+      {user.role === "POLITICIAN" && (
+        <h4 className="mt-4">Manage Constituency Issues</h4>
+      )}
+
+      {user.role === "ADMIN" && (
+        <h4 className="mt-4">Admin Panel - Manage Users</h4>
+      )}
+
+      {user.role === "MODERATOR" && (
+        <h4 className="mt-4">Moderator Panel - Monitor Discussions</h4>
+      )}
+
+      <h4 className="mt-4">All Issues</h4>
+      {issues.map((issue) => (
+        <div key={issue.id} className="card mt-2 p-3">
+          <h5>{issue.title}</h5>
+          <p>{issue.description}</p>
+          <span className="badge bg-info mb-2">
+            {issue.status}
+          </span>
+
+          {user.role === "POLITICIAN" && (
+            <div>
+              <button
+                className="btn btn-warning me-2"
+                onClick={() =>
+                  updateStatus(issue.id, "IN_PROGRESS")
+                }
+              >
+                In Progress
+              </button>
+              <button
+                className="btn btn-success"
+                onClick={() =>
+                  updateStatus(issue.id, "RESOLVED")
+                }
+              >
+                Resolve
+              </button>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default App;
